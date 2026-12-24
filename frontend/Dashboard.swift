@@ -44,12 +44,13 @@ struct Dashboard: View {
                         .accessibilityHidden(true)
                         .transition(.opacity)
                     EntryForm(model: model, entry: entry)
+                        .id(entry.opening)
                         .frame(width: 500)
                         .transition(.move(edge: .trailing))
                 }
             }
             .overlay(alignment: .bottom) { toast }
-            .animation(still ? nil : .spring(response: 0.4, dampingFraction: 0.9), value: model.editing?.id)
+            .animation(still ? nil : .spring(response: 0.4, dampingFraction: 0.9), value: model.editing?.opening)
             .animation(still ? nil : .easeOut(duration: 0.2), value: model.toast)
         }
         .font(.system(size: 15))
@@ -369,13 +370,13 @@ struct History: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Recent test history").font(.system(size: 17, weight: .semibold))
-                    Text(tests.isEmpty ? "Latest attempts for this exam" : "Select a test to edit or delete it.").note()
+                    Text(tests.isEmpty ? "Latest attempts for this exam" : "Click Edit to change the name, date, marks or answers, or to delete a test.").note()
                 }
                 Spacer()
                 Text(plural(tests.count)).foregroundColor(.muted)
             }
             .padding(.bottom, 12)
-            row(["Date"] + subjects.map(\.name) + ["Marks / \(model.maximum)", "Accuracy", "Correct / wrong"]) { Text("Test") }.note()
+            row(["Date"] + subjects.map(\.name) + ["Marks / \(model.maximum)", "Accuracy", "Correct / wrong"]) { Text("Test") } action: { Color.clear }.note()
             if tests.isEmpty {
                 Divider()
                 Text("No tests recorded yet. Add your first result.").foregroundColor(.muted).frame(height: 64)
@@ -384,7 +385,12 @@ struct History: View {
                 let score = test.score(model.subject)
                 Divider()
                 row([shortDate(test.date)] + subjects.map { short(test.score($0).marks) } + [short(score.marks), percent(score.accuracy), "\(score.correct) / \(score.wrong)"]) {
-                    Button(test.label) { model.edit(test) }.buttonStyle(Link()).lineLimit(1)
+                    Text(test.label).fontWeight(.semibold).lineLimit(1)
+                } action: {
+                    Button { model.edit(test) } label: {
+                        Label("Edit", systemImage: "pencil").frame(minHeight: 44)
+                    }
+                    .buttonStyle(Link()).accessibilityLabel("Edit \(test.label)")
                 }
             }
             if tests.count > 6 {
@@ -394,7 +400,7 @@ struct History: View {
         .panel()
     }
 
-    private func row<Name: View>(_ cells: [String], @ViewBuilder name: () -> Name) -> some View {
+    private func row<Name: View, Action: View>(_ cells: [String], @ViewBuilder name: () -> Name, @ViewBuilder action: () -> Action) -> some View {
         HStack(spacing: 8) {
             name().frame(maxWidth: .infinity, alignment: .leading)
             ForEach(cells.indices, id: \.self) { index in
@@ -402,6 +408,7 @@ struct History: View {
                     .fontWeight(index == cells.count - 3 ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: index == 0 ? .leading : .trailing)
             }
+            action().frame(width: 72, height: 44, alignment: .trailing)
         }
         .frame(minHeight: 44)
     }
