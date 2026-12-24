@@ -25,7 +25,7 @@ enum PageTests {
         for _ in 0..<100 {
             try await Task.sleep(nanoseconds: 100_000_000)
             page = NSApp.windows.lazy.compactMap { $0.contentView as? WKWebView }.first
-            if let page, try await page.evaluateJavaScript("typeof api === 'object' && !document.querySelector('#hist .none')") as? Bool == true { break }
+            if let page, try await page.evaluateJavaScript("document.querySelector('#kpis dt') !== null && document.getElementById('note').hidden") as? Bool == true { break }
         }
         guard let page, let window = page.window else { return check("window opens", false) }
         func ask(_ script: String) async throws -> String {
@@ -37,6 +37,19 @@ enum PageTests {
             check("result is there after reopening", try await ask("return text('#hist [data-id]')") == "Page test")
             return
         }
+
+        let blank = try await ask("""
+        const select = document.getElementById('exam');
+        const filled = Object.keys(EXAMS).filter(exam => {
+          select.value = exam;
+          select.dispatchEvent(new Event('change'));
+          return !document.querySelector('#hist .none') || !document.querySelector('#plot .empty') || text('#prof').match(/[1-9]/);
+        });
+        select.value = 'SSC CGL Tier 1';
+        select.dispatchEvent(new Event('change'));
+        return filled.join();
+        """)
+        check("every exam starts blank \(blank)", blank.isEmpty)
 
         let saved = try await ask("""
         document.getElementById('add').click();

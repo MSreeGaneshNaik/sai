@@ -12,15 +12,7 @@ const day=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const nice=s=>day(s).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
 
-const mk=(exam,rows)=>rows.map(([label,n,...a])=>{const t={id:'s-'+exam+label,exam,label,date:ago(n),at:-n};
-  subjectsOf(exam).forEach(([k],i)=>{const c=a[i*2],w=a[i*2+1];t[k]={m:c*2-w*.5,c,w}});return t});
-const SAMPLE=[...mk('SSC CGL Tier 1',[
-  ['T-37',26,15,6,11,8,12,7,16,5],['T-38',22,16,6,12,9,11,8,17,5],['T-39',18,17,5,11,9,13,7,17,4],
-  ['T-40',14,18,5,13,8,12,6,18,5],['T-41',10,17,4,14,8,14,7,19,4],['T-42',6,19,4,13,7,13,6,18,3],
-  ['T-43',3,20,3,15,8,15,6,20,4],['T-44',2,19,4,16,6,14,7,20,3],['T-45',1,21,3,16,7,17,5,21,3]]),
- ...mk('SSC CHSL Tier 1',[['C-01',20,16,5,12,7,13,6,17,4],['C-02',12,17,5,13,8,14,6,18,4],['C-03',5,19,4,14,6,15,5,19,3]])];
-
-let mine=[],phase='loading',hideSample=storage.get('pt-hide')==='1';
+let mine=[],phase='loading';
 let exam=EXAM_NAMES.includes(storage.get('pt-exam'))?storage.get('pt-exam'):EXAM_NAMES[0],view='overall',all=false,form=null,opener=null;
 
 const subjects=()=>subjectsOf(exam);
@@ -28,8 +20,7 @@ const views=()=>[['overall','Overall'],...subjects()];
 const maxOf=(e,v='overall')=>subjectsOf(e).reduce((s,[k,,m])=>v==='overall'||v===k?s+m:s,0);
 const rules=e=>`Maximum: ${maxOf(e)} marks · Correct: +${EXAMS[e].correct} per question · Wrong: −${EXAMS[e].wrong} per question · Unattempted: 0`;
 
-const sampling=()=>phase==='ready'&&!mine.length&&!hideSample;
-const tests=()=>(sampling()?SAMPLE:mine).filter(t=>t.exam===exam).sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
+const tests=()=>mine.filter(t=>t.exam===exam).sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
 const cell=(t,v=view)=>v!=='overall'?t[v]:subjectsOf(t.exam).reduce((s,[k])=>({m:s.m+t[k].m,c:s.c+t[k].c,w:s.w+t[k].w}),{m:0,c:0,w:0});
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 const name=v=>views().find(x=>x[0]===v)[1];
@@ -58,8 +49,6 @@ function render(){
   const note=$('note');note.hidden=true;
   if(phase==='loading'){note.hidden=false;note.textContent='Loading your results…'}
   else if(phase==='error'){note.hidden=false;note.textContent='Your saved results could not be loaded. Quit PrepTrack and open it again.'}
-  else if(sampling()){note.hidden=false;note.innerHTML=`<span>${T.length?'These are sample results. Your first saved test replaces them.':'No samples for this exam. Samples are showing under SSC CGL Tier 1 and SSC CHSL Tier 1.'}</span><button class="link" id="hide">Hide samples</button>`}
-  else if(!mine.length&&hideSample){note.hidden=false;note.innerHTML='<button class="link" id="show">Show sample results</button>'}
 
   const diff=T.length>1?cell(T[0]).m-cell(T[1]).m:null;
   $('kpis').innerHTML=[
@@ -83,9 +72,9 @@ function render(){
       +(L.length?`<h2>Answer sheets by test</h2><div class="omr">${L.map(t=>dots(t.label,t[view])).join('')}</div>${key}`:'');
 
   const rows=all?T:T.slice(0,SHORT);
-  $('hist').innerHTML=`<div class="ph"><div><h2>Recent test history</h2><p>${T.length&&!sampling()?'Select a test to edit or delete it.':'Latest attempts for this exam'}</p></div><span class="muted">${plural(T.length)}</span></div>`
+  $('hist').innerHTML=`<div class="ph"><div><h2>Recent test history</h2><p>${T.length?'Select a test to edit or delete it.':'Latest attempts for this exam'}</p></div><span class="muted">${plural(T.length)}</span></div>`
     +`<table><thead><tr><th>Test</th><th>Date</th>${over?subjects().map(s=>`<th class="sub-col">${s[1]}</th>`).join(''):''}<th>Marks / ${max}</th><th>Accuracy</th><th>Correct / wrong</th></tr></thead><tbody>${T.length?rows.map(t=>{const x=cell(t);
-      return`<tr><td>${sampling()?esc(t.label):`<button class="link" data-id="${esc(t.id)}">${esc(t.label)}</button>`}</td><td>${nice(t.date)}</td>${over?subjects().map(([k])=>`<td class="sub-col">${n2(t[k].m)}</td>`).join(''):''}<td class="m">${n2(x.m)}</td><td>${pct(x.c,x.w)}</td><td>${x.c} / ${x.w}</td></tr>`}).join(''):`<tr><td class="none" colspan="${over?subjects().length+5:5}">${phase==='loading'?'Loading your results…':phase==='error'?'Your saved results could not be loaded.':'No tests recorded yet. Add your first result.'}</td></tr>`}</tbody></table>`
+      return`<tr><td><button class="link" data-id="${esc(t.id)}">${esc(t.label)}</button></td><td>${nice(t.date)}</td>${over?subjects().map(([k])=>`<td class="sub-col">${n2(t[k].m)}</td>`).join(''):''}<td class="m">${n2(x.m)}</td><td>${pct(x.c,x.w)}</td><td>${x.c} / ${x.w}</td></tr>`}).join(''):`<tr><td class="none" colspan="${over?subjects().length+5:5}">${phase==='loading'?'Loading your results…':phase==='error'?'Your saved results could not be loaded.':'No tests recorded yet. Add your first result.'}</td></tr>`}</tbody></table>`
       +(T.length>SHORT?`<button class="link" id="more">${all?'Show fewer':`Show all ${T.length} tests`}</button>`:'');
 
   const days=new Set(T.map(t=>t.date));let k=days.has(ago(0))?0:1,streak=0;while(days.has(ago(k++)))streak++;
@@ -226,8 +215,7 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#pop,#me'))pop
 document.querySelector('main').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.id){const t=mine.find(x=>x.id===b.dataset.id);if(t)openForm(t)}
   else if('add'in b.dataset)openForm();
-  else if(b.id==='more'){all=!all;render();$('more')?.focus()}
-  else if(b.id==='hide'||b.id==='show'){hideSample=b.id==='hide';storage.set('pt-hide',hideSample?'1':'0');render();($('hide')||$('show'))?.focus()}});
+  else if(b.id==='more'){all=!all;render();$('more')?.focus()}});
 new ResizeObserver(draw).observe($('plot'));
 
 buildTabs();render();load();

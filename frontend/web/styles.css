@@ -59,8 +59,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .tabs [aria-pressed=true],.tabs [aria-pressed=true]:hover{background:var(--ink);border-color:var(--ink);color:var(--surface)}
 .tabs :focus-visible{outline-offset:-2px}
 
-.note{display:flex;align-items:center;flex-wrap:wrap;gap:0 14px;font-size:14px;color:var(--muted);margin-bottom:4px}
-.note .link{font-size:14px}
+.note{font-size:14px;color:var(--muted);margin-bottom:4px}
 
 .panel{background:var(--surface);border-radius:12px;padding:24px}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
