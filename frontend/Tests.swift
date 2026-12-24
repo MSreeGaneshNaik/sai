@@ -1,155 +1,123 @@
-import Cocoa
-import WebKit
+import SwiftUI
 
 @main
-enum PageTests {
-    static let fill = """
-    const set = (id, value) => {
-      const field = document.getElementById(id);
-      field.value = value;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    const pause = () => new Promise(done => setTimeout(done, 500));
-    const text = selector => document.querySelector(selector)?.textContent ?? '';
-    """
-
-    @MainActor
+@MainActor
+enum ScreenTests {
     static func check(_ name: String, _ passed: Bool) {
         print(passed ? "pass" : "FAIL", name)
+        fflush(stdout)
         if !passed { exit(1) }
     }
 
-    @MainActor
-    static func run(_ delegate: AppDelegate, reopened: Bool) async throws {
-        var page: WKWebView?
-        for _ in 0..<100 {
-            try await Task.sleep(nanoseconds: 100_000_000)
-            page = NSApp.windows.lazy.compactMap { $0.contentView as? WKWebView }.first
-            if let page, try await page.evaluateJavaScript("document.querySelector('#kpis dt') !== null && document.getElementById('note').hidden") as? Bool == true { break }
-        }
-        guard let page, let window = page.window else { return check("window opens", false) }
-        func ask(_ script: String) async throws -> String {
-            try await page.callAsyncJavaScript(fill + script, contentWorld: .page) as? String ?? ""
-        }
+    static func pause(_ seconds: Double = 0.15) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
 
-        if reopened {
-            check("chosen picture is there after reopening", try await ask("return document.querySelector('.me .face').src.slice(0, 15)") == "data:image/jpeg")
-            check("result is there after reopening", try await ask("return text('#hist [data-id]')") == "Page test")
+    static func press(_ window: NSWindow, _ text: String, _ code: UInt16 = 0) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            NSApp.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+        }
+    }
+
+    static func snapshot(_ window: NSWindow, _ name: String) {
+        guard let folder = UserDefaults.standard.string(forKey: "shots"), let view = window.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: image)
+        try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+    }
+
+    static func run(_ delegate: AppDelegate) async {
+        await pause(0.5)
+        let model = delegate.model
+        guard let window = NSApp.windows.first(where: { $0.title == "PrepTrack" }) else { return check("window opens", false) }
+
+        if UserDefaults.standard.bool(forKey: "reopened") {
+            check("results are there after reopening", model.all.count == Exam.all.count)
+            check("exam is remembered", model.exam == Exam.all[5])
+            check("chosen picture is there after reopening", model.picture !== Model.photo && model.picture.size == NSSize(width: 400, height: 400))
             return
         }
 
-        let blank = try await ask("""
-        const select = document.getElementById('exam');
-        const filled = Object.keys(EXAMS).filter(exam => {
-          select.value = exam;
-          select.dispatchEvent(new Event('change'));
-          return !document.querySelector('#hist .none') || !document.querySelector('#plot .empty') || text('#prof').match(/[1-9]/);
-        });
-        select.value = 'SSC CGL Tier 1';
-        select.dispatchEvent(new Event('change'));
-        return filled.join();
-        """)
-        check("every exam starts blank \(blank)", blank.isEmpty)
-
-        let saved = try await ask("""
-        document.getElementById('add').click();
-        set('f-label', 'Page test');
-        for (const [key] of subjectsOf('SSC CGL Tier 1')) { set(`f-${key}-m`, '30.25'); set(`f-${key}-c`, '17'); set(`f-${key}-w`, '5'); }
-        document.getElementById('save').click();
-        await pause();
-        return text('#hist [data-id]') + text('#hist .m');
-        """)
-        check("photo loads as the logo and profile picture", try await page.evaluateJavaScript("[...document.images].length === 3 && [...document.images].every(image => image.naturalWidth > 0)") as? Bool == true)
-        check("form saves through the page", saved == "Page test121")
-
-        let streak = try await ask("""
-        const Real = Date, shift = 3 * 864e5, before = text('#prof dd');
-        window.Date = class extends Real {
-          constructor(...parts) { parts.length ? super(...parts) : super(Real.now() + shift); }
-          static now() { return Real.now() + shift; }
-        };
-        dispatchEvent(new Event('focus'));
-        const after = text('#prof dd');
-        window.Date = Real;
-        return before + after;
-        """)
-        check("streak is recounted on a new day", streak == "1 🔥0 🔥")
-
-        let exams = try await ask("""
-        const select = document.getElementById('exam'), wrong = [];
-        for (const [exam, { subjects }] of Object.entries(EXAMS)) {
-          select.value = exam;
-          select.dispatchEvent(new Event('change'));
-          document.querySelector('#tabs button').click();
-          const total = subjects.reduce((sum, [, , max]) => sum + max, 0);
-          document.getElementById('add').click();
-          set('f-label', 'Full');
-          for (const [key, , max] of subjects) { set(`f-${key}-m`, max); set(`f-${key}-c`, 1); set(`f-${key}-w`, 0); }
-          document.getElementById('save').click();
-          await pause();
-          const tabs = [...document.querySelectorAll('#tabs button')].map(tab => tab.textContent).join();
-          if (text('#hist .m') !== String(total) || tabs !== ['Overall', ...subjects.map(([, name]) => name)].join() || !text('#rules').startsWith(`Maximum: ${total} marks`)) wrong.push(exam + text('#err'));
-          for (const tab of document.querySelectorAll('#tabs button')) tab.click();
-          await api.remove(document.querySelector('#hist [data-id]').dataset.id);
+        check("starts blank", model.all.isEmpty && !model.loadFailed)
+        for exam in Exam.all {
+            model.exam = exam
+            await pause()
+            snapshot(window, "\(exam.name) blank")
+            model.add()
+            await pause(0.6)
+            let answers = ["Full"] + exam.subjects.flatMap { [String($0.maximum), "20", "5"] }
+            for answer in answers {
+                check("form waits for every answer", model.editing != nil)
+                for letter in answer { press(window, String(letter)) }
+                await pause(0.05)
+                if answer == answers.last { snapshot(window, "\(exam.name) form") }
+                press(window, "\r", 36)
+                await pause()
+            }
+            check("\(exam.name) saves full marks typed into the form", model.editing == nil && model.tests.count == 1 && model.tests[0].score(nil).marks == Double(exam.maximum))
+            await pause(0.4)
+            snapshot(window, "\(exam.name) saved")
+            model.subject = exam.subjects[0]
+            await pause()
+            snapshot(window, "\(exam.name) subject")
         }
-        select.value = 'SSC CGL Tier 1';
-        select.dispatchEvent(new Event('change'));
-        return wrong.join();
-        """)
-        check("every exam saves full marks through its own form \(exams)", exams.isEmpty)
 
+        let test = model.tests[0]
+        model.edit(test)
+        await pause(0.6)
+        press(window, "9")
+        await pause()
+        check("typing marks the form unsaved", model.unsaved)
         var asked = 0
         delegate.askToDiscard = { asked += 1; return false }
-        _ = try await ask("document.getElementById('add').click(); await pause();")
-        check("untouched form does not ask", delegate.applicationShouldTerminate(NSApp) == .terminateNow && asked == 0)
-        _ = try await ask("set('f-label', 'Half typed'); await pause();")
         window.performClose(nil)
-        check("closing asks and keeps the form", asked == 1 && window.isVisible)
+        check("closing asks and keeps the form", asked == 1 && window.isVisible && model.editing != nil)
         NSApp.terminate(nil)
-        check("quitting asks and keeps the form", asked == 2 && window.isVisible)
-        check("typing is still there", try await ask("return document.getElementById('f-label').value") == "Half typed")
-        _ = try await ask("document.getElementById('cancel').click(); await pause();")
-        check("cancelled form does not ask", delegate.applicationShouldTerminate(NSApp) == .terminateNow && asked == 2)
+        check("quitting asks and keeps the form", asked == 2 && model.editing != nil)
+        press(window, "\u{1b}", 53)
+        await pause()
+        check("escape closes the form without saving", model.editing == nil && !model.unsaved && model.tests == [test])
+        check("nothing unsaved does not ask", delegate.applicationShouldTerminate(NSApp) == .terminateNow && asked == 2)
 
-        let picture = try await ask("""
-        const choose = async blob => {
-          const files = new DataTransfer();
-          files.items.add(new File([blob], 'picture.png', { type: 'image/png' }));
-          document.getElementById('file').files = files.files;
-          document.getElementById('file').dispatchEvent(new Event('change'));
-          await pause();
-        };
-        const faces = () => [...document.querySelectorAll('.face')].map(image => image.src);
-        await choose(new Blob(['not a picture']));
-        const refused = faces().every(source => source.endsWith('photo.jpg')) && text('#toast span').startsWith('That picture');
-        const canvas = document.createElement('canvas');
-        canvas.width = 900; canvas.height = 400;
-        const paint = canvas.getContext('2d');
-        paint.fillStyle = 'red'; paint.fillRect(0, 0, 900, 400);
-        paint.fillStyle = 'blue'; paint.fillRect(250, 0, 400, 400);
-        await choose(await new Promise(done => canvas.toBlob(done)));
-        const image = document.querySelector('.who .face');
-        await image.decode();
-        paint.drawImage(image, 0, 0);
-        const [red, , blue] = paint.getImageData(2, 128, 1, 1).data;
-        const logo = document.querySelector('.mark').src.endsWith('photo.jpg');
-        return [refused, faces().every(source => source.startsWith('data:')), image.naturalWidth === 256, blue > 200 && red < 60, logo].join();
-        """)
-        check("only the profile picture changes, cropped square \(picture)", picture == "true,true,true,true,true")
+        try? model.delete(test.id)
+        check("delete offers undo", model.tests.isEmpty && model.toast?.restore == test)
+        model.undo(test)
+        check("undo restores", model.tests == [test])
+
+        let picture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: picture) }
+        try? Data("not a picture".utf8).write(to: picture)
+        model.usePicture(picture)
+        check("a bad picture is refused", model.picture === Model.photo && model.toast?.message.hasPrefix("That picture") == true)
+        let wide = NSImage(size: NSSize(width: 900, height: 400), flipped: false) { area in
+            NSColor.red.setFill()
+            area.fill()
+            NSColor.blue.setFill()
+            NSRect(x: 250, y: 0, width: 400, height: 400).fill()
+            return true
+        }
+        let pixels = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 900, pixelsHigh: 400, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: pixels)
+        wide.draw(in: NSRect(x: 0, y: 0, width: 900, height: 400))
+        NSGraphicsContext.restoreGraphicsState()
+        try? pixels.representation(using: .png, properties: [:])?.write(to: picture)
+        model.usePicture(picture)
+        let corner = model.picture.tiffRepresentation.flatMap(NSBitmapImageRep.init)?.colorAt(x: 2, y: 200)
+        check("the picture is cropped to its middle square", model.picture.size == NSSize(width: 400, height: 400) && (corner?.blueComponent ?? 0) > 0.8 && (corner?.redComponent ?? 1) < 0.3)
+        check("the window has a smallest size", window.contentMinSize == NSSize(width: 760, height: 560))
+        window.setContentSize(window.contentMinSize)
+        model.subject = nil
+        await pause(0.4)
+        snapshot(window, "narrow")
     }
 
     static func main() {
         let delegate = AppDelegate()
         NSApplication.shared.delegate = delegate
         NSApplication.shared.setActivationPolicy(.accessory)
-        Task { @MainActor in
-            do {
-                try await run(delegate, reopened: UserDefaults.standard.bool(forKey: "reopened"))
-                NSApp.terminate(nil)
-            } catch {
-                print("FAIL", error)
-                exit(1)
-            }
+        Task {
+            await run(delegate)
+            NSApp.terminate(nil)
         }
         withExtendedLifetime(delegate) { NSApplication.shared.run() }
     }

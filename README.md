@@ -20,18 +20,18 @@ Quit PrepTrack and drag it from Applications to the Trash. Your results stay on 
 
 ## Folders
 
-- `frontend/` is the window, the icon and the dashboard page.
-- `backend/` is the results API and the SQLite database code, built into the app.
+- `frontend/` is the window, the screens and the icon, written in SwiftUI.
+- `backend/` is the exam rules, the checks on what you type and the SQLite database code.
 
 To change the profile picture, click My Profile, then Change picture. The app logo stays the same.
 
-Results are saved in `~/Library/Application Support/PrepTrack/preptrack.db`. Copy that file to back them up, and put the copy back in the same place to restore them.
+Results are saved in `~/Library/Application Support/PrepTrack`. Copy that folder to back them up, and put the copy back in the same place to restore them.
 
 ## Rebuild after changing the code
 
     ./build.sh
 
-This needs Apple's Command Line Tools. Rebuilding does not touch your results. It also makes `PrepTrack.zip`, a ready-made app for people who do not want to use Terminal. The zip never contains your results.
+This needs Apple's Command Line Tools. Rebuilding does not touch your results.
 
 ## Test
 
