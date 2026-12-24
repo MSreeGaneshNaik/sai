@@ -1,29 +1,8 @@
 import Foundation
 import SQLite3
 
-struct Refused: Error {
-    let status: Int
-    let message: String
-}
-
 struct DatabaseError: Error {
     let message: String
-}
-
-struct SubjectResult: Codable, Equatable {
-    let marks: Double
-    let correct: Int
-    let wrong: Int
-}
-
-struct TestResult: Codable, Equatable {
-    let id: String
-    let exam: String
-    let label: String
-    let date: String
-    let createdAt: String
-    var version: Int
-    let subjects: [String: SubjectResult]
 }
 
 final class Database {
@@ -78,16 +57,16 @@ final class Database {
     }
 
     func all() throws -> [TestResult] {
-        var subjects: [String: [String: SubjectResult]] = [:]
+        var subjects: [String: [String: Score]] = [:]
         try query("SELECT test_id, subject, marks, correct, wrong FROM subject_results") { row in
-            subjects[Self.text(row, 0), default: [:]][Self.text(row, 1)] = SubjectResult(
+            subjects[Self.text(row, 0), default: [:]][Self.text(row, 1)] = Score(
                 marks: sqlite3_column_double(row, 2),
                 correct: Int(sqlite3_column_int64(row, 3)),
                 wrong: Int(sqlite3_column_int64(row, 4))
             )
         }
         var tests: [TestResult] = []
-        try query("SELECT id, exam, label, test_date, created_at, version FROM tests ORDER BY test_date, created_at") { row in
+        try query("SELECT id, exam, label, test_date, created_at FROM tests ORDER BY test_date DESC, created_at DESC") { row in
             let id = Self.text(row, 0)
             tests.append(TestResult(
                 id: id,
@@ -95,33 +74,19 @@ final class Database {
                 label: Self.text(row, 2),
                 date: Self.text(row, 3),
                 createdAt: Self.text(row, 4),
-                version: Int(sqlite3_column_int64(row, 5)),
                 subjects: subjects[id] ?? [:]
             ))
         }
         return tests
     }
 
-    func save(_ test: TestResult) throws -> TestResult {
+    func save(_ test: TestResult) throws {
         try transaction {
-            if let current = try all().first(where: { $0.id == test.id }) {
-                var unchanged = test
-                unchanged.version = current.version
-                if unchanged == current { return current }
-                if current.version != test.version {
-                    throw Refused(status: 409, message: "This test was changed somewhere else.")
-                }
-            } else if test.version != 0 {
-                throw Refused(status: 404, message: "This test was deleted somewhere else.")
-            }
-            var saved = test
-            saved.version += 1
             try remove(test.id)
-            try query("INSERT INTO tests VALUES (?, ?, ?, ?, ?, ?)", [saved.id, saved.exam, saved.label, saved.date, saved.createdAt, saved.version])
-            for (name, result) in saved.subjects {
-                try query("INSERT INTO subject_results VALUES (?, ?, ?, ?, ?)", [saved.id, name, result.marks, result.correct, result.wrong])
+            try query("INSERT INTO tests VALUES (?, ?, ?, ?, ?, 1)", [test.id, test.exam, test.label, test.date, test.createdAt])
+            for (name, score) in test.subjects {
+                try query("INSERT INTO subject_results VALUES (?, ?, ?, ?, ?)", [test.id, name, score.marks, score.correct, score.wrong])
             }
-            return saved
         }
     }
 
@@ -129,12 +94,11 @@ final class Database {
         try query("DELETE FROM tests WHERE id = ?", [id])
     }
 
-    private func transaction<T>(_ work: () throws -> T) throws -> T {
+    private func transaction(_ work: () throws -> Void) throws {
         try execute("BEGIN IMMEDIATE")
         do {
-            let value = try work()
+            try work()
             try execute("COMMIT")
-            return value
         } catch {
             try? execute("ROLLBACK")
             throw error

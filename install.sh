@@ -36,7 +36,7 @@ main() {
   say "Downloading..."
   git clone --quiet --depth 1 --branch main "$REPO" "$work/source" || die "The download failed. Nothing was changed."
   say "Building on this Mac. This takes about a minute..."
-  ARCHS="$(uname -m)" "$work/source/build.sh" >"$work/log" 2>&1 || { cat "$work/log" >&2; die "The build failed. Nothing was changed."; }
+  "$work/source/build.sh" >"$work/log" 2>&1 || { cat "$work/log" >&2; die "The build failed. Nothing was changed."; }
 
   if running; then
     say "Closing PrepTrack..."
