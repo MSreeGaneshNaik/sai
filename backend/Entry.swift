@@ -17,6 +17,7 @@ struct Entry: Equatable {
         }
     }
 
+    let opening = UUID()
     let id: String
     let exam: Exam
     let createdAt: String

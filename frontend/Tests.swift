@@ -78,10 +78,37 @@ enum ScreenTests {
         check("escape closes the form without saving", model.editing == nil && !model.unsaved && model.tests == [test])
         check("nothing unsaved does not ask", delegate.applicationShouldTerminate(NSApp) == .terminateNow && asked == 2)
 
-        try? model.delete(test.id)
-        check("delete offers undo", model.tests.isEmpty && model.toast?.restore == test)
-        model.undo(test)
-        check("undo restores", model.tests == [test])
+        model.edit(test)
+        await pause(0.6)
+        for answer in ["Changed", "250.5", "30", "10"] {
+            for letter in answer { press(window, String(letter)) }
+            await pause(0.05)
+            press(window, "\t", 48)
+            await pause()
+            if answer == "Changed" {
+                while !(window.firstResponder is NSTextView) {
+                    press(window, "\t", 48)
+                    await pause()
+                }
+            }
+        }
+        snapshot(window, "editing")
+        press(window, "\r", 36)
+        await pause()
+        check("a past result can be changed", model.tests.count == 1 && model.tests[0].id == test.id && model.tests[0].label == "Changed" && model.tests[0].subjects == ["technical": Score(marks: 250.5, correct: 30, wrong: 10)])
+        var moved = Entry(model.tests[0], exam: model.exam)
+        moved.date = Date().addingTimeInterval(-5 * 86400)
+        try? model.save(moved)
+        check("its date can be changed", model.tests.count == 1 && model.tests[0].date == Day.text(moved.date))
+        window.setContentSize(NSSize(width: 1240, height: 1300))
+        await pause(0.4)
+        snapshot(window, "history")
+
+        let changed = model.tests[0]
+        try? model.delete(changed.id)
+        check("delete offers undo", model.tests.isEmpty && model.toast?.restore == changed)
+        model.undo(changed)
+        check("undo restores", model.tests == [changed])
 
         let picture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: picture) }
