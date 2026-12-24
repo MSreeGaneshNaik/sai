@@ -1,0 +1,5 @@
+.DS_Store
+PrepTrack.app
+PrepTrack.zip
+*.db
+*.db-*
