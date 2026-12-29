@@ -90,7 +90,7 @@ struct EntryForm: View {
             .font(.system(size: 16))
             .focused($focus, equals: id)
             .padding(.horizontal, 12).frame(height: 44)
-            .background(Color.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.field, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(problem?.field == id ? Color.danger : focus == id ? .teal : .control, lineWidth: focus == id || problem?.field == id ? 2 : 1))
             .contentShape(Rectangle())
             .onTapGesture { focus = id }

@@ -3,15 +3,37 @@ import SwiftUI
 typealias Stored = SwiftUI.State
 
 extension Color {
-    static let ground = Color(red: 0.957, green: 0.929, blue: 0.867)
-    static let surface = Color(red: 0.992, green: 0.980, blue: 0.949)
-    static let sunk = Color(red: 0.914, green: 0.878, blue: 0.796)
-    static let line = Color(red: 0.902, green: 0.863, blue: 0.776)
-    static let control = Color(red: 0.592, green: 0.549, blue: 0.455)
-    static let ink = Color(red: 0.141, green: 0.129, blue: 0.106)
-    static let muted = Color(red: 0.412, green: 0.384, blue: 0.322)
-    static let teal = Color(red: 0.043, green: 0.431, blue: 0.459)
-    static let danger = Color(red: 0.631, green: 0.165, blue: 0.125)
+    static let ground = tone(0xF4EDDD, 0x1A1815)
+    static let surface = tone(0xFDFAF2, 0x25221D)
+    static let field = tone(0xFEFDFA, 0x1F1C18)
+    static let sunk = tone(0xE9E0CB, 0x3B362D)
+    static let line = tone(0xE6DCC6, 0x3D382F)
+    static let control = tone(0x978C74, 0x8C8270)
+    static let ink = tone(0x24211B, 0xF2EBDD)
+    static let muted = tone(0x696252, 0xB5AB98)
+    static let teal = tone(0x0B6E75, 0x55BDC1)
+    static let danger = tone(0xA12A20, 0xF08A7D)
+
+    private static func tone(_ light: Int, _ dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { look in
+            let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
+    }
+}
+
+enum Look: String, CaseIterable {
+    case system = "Match Mac"
+    case light = "Light"
+    case dark = "Dark"
+
+    var appearance: NSAppearance? {
+        switch self {
+        case .system: return nil
+        case .light: return NSAppearance(named: .aqua)
+        case .dark: return NSAppearance(named: .darkAqua)
+        }
+    }
 }
 
 struct Filled: ButtonStyle {
