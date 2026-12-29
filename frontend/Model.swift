@@ -27,6 +27,13 @@ final class Model: ObservableObject {
         }
     }
 
+    @Published var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .system {
+        didSet {
+            UserDefaults.standard.set(look.rawValue, forKey: "look")
+            NSApp.appearance = look.appearance
+        }
+    }
+
     private let folder: URL
     private var pictureFile: URL { folder.appendingPathComponent("profile.png") }
 

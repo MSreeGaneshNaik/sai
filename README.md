@@ -14,6 +14,10 @@ It downloads the code, builds PrepTrack on your Mac, puts it in Applications and
 
 It needs macOS 13 or later and Apple's free Command Line Tools. If those are missing, the command opens Apple's installer. Run the command again when that finishes.
 
+## Dark mode
+
+Click the half-filled circle next to the exam name and choose Match Mac, Light or Dark. PrepTrack remembers your choice.
+
 ## Uninstall
 
 Quit PrepTrack and drag it from Applications to the Trash. Your results stay on your Mac until you delete `~/Library/Application Support/PrepTrack`.

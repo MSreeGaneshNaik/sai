@@ -72,6 +72,15 @@ struct Dashboard: View {
                 ForEach(Exam.all, id: \.self) { Text($0.name).tag($0) }
             }
             .labelsHidden().controlSize(.large).fixedSize()
+            Menu {
+                Picker("Appearance", selection: $model.look) {
+                    ForEach(Look.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Image(systemName: "circle.lefthalf.filled")
+            }
+            .controlSize(.large).fixedSize().help("Appearance").accessibilityLabel("Appearance")
             Button { profileOpen.toggle() } label: {
                 HStack(spacing: 9) {
                     face(32)

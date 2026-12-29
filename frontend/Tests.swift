@@ -25,6 +25,12 @@ enum ScreenTests {
         try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
     }
 
+    static func brightness(_ window: NSWindow) -> CGFloat {
+        guard let view = window.contentView, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return -1 }
+        view.cacheDisplay(in: view.bounds, to: image)
+        return image.colorAt(x: 8, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB)?.brightnessComponent ?? -1
+    }
+
     static func run(_ delegate: AppDelegate) async {
         await pause(0.5)
         let model = delegate.model
@@ -32,12 +38,17 @@ enum ScreenTests {
 
         if UserDefaults.standard.bool(forKey: "reopened") {
             check("results are there after reopening", model.all.count == Exam.all.count)
+            check("dark mode is remembered", model.look == .dark && brightness(window) < 0.2)
             check("exam is remembered", model.exam == Exam.all[5])
             check("chosen picture is there after reopening", model.picture !== Model.photo && model.picture.size == NSSize(width: 400, height: 400))
             return
         }
 
         check("starts blank", model.all.isEmpty && !model.loadFailed)
+        check("matches the Mac at first", model.look == .system && NSApp.appearance == nil)
+        model.look = .light
+        await pause()
+        check("light mode is light", brightness(window) > 0.8)
         for exam in Exam.all {
             model.exam = exam
             await pause()
@@ -136,6 +147,22 @@ enum ScreenTests {
         model.subject = nil
         await pause(0.4)
         snapshot(window, "narrow")
+
+        let results = model.all
+        window.setContentSize(NSSize(width: 1240, height: 1300))
+        model.look = .dark
+        await pause(0.4)
+        check("dark mode is dark", brightness(window) < 0.2)
+        snapshot(window, "dark")
+        model.subject = model.exam.subjects[0]
+        await pause()
+        snapshot(window, "dark subject")
+        model.edit(model.tests[0])
+        await pause(0.6)
+        snapshot(window, "dark form")
+        model.close()
+        model.load()
+        check("dark mode leaves results alone", model.all == results)
     }
 
     static func main() {
